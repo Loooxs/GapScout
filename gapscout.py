@@ -41,6 +41,22 @@ def analyze(rows, start="09:00", end="18:00", minimum=60):
     return slots
 
 
+def suggest(rows, day, wanted, length, start="09:00", end="18:00"):
+    """Closest start in each gap that fits the meeting, nearest first."""
+    if day not in DAYS:
+        raise ValueError(f"invalid day {day!r}, choose from {', '.join(DAYS)}")
+    target, length = minutes(wanted), int(length)
+    options = []
+    for slot in analyze(rows, start, end, length):
+        if slot["day"] == day:
+            latest = minutes(slot["end"]) - length
+            begin = min(max(target, minutes(slot["start"])), latest)
+            options.append((abs(begin - target), begin))
+    return [dict(day=day, start=clock(begin), end=clock(begin + length),
+                 minutes=length, distance=distance)
+            for distance, begin in sorted(options)]
+
+
 def parse_days(value):
     selected = set()
     for token in value.split(","):
@@ -62,6 +78,13 @@ def render(slots):
         f"{s['day']}  {s['start']} – {s['end']}  ({s['minutes']} min)"
         for s in slots
     ) or "No shared windows."
+
+
+def render_suggestions(options):
+    return "\n".join(
+        f"{s['day']}  {s['start']} – {s['end']}  ({s['distance']} min away)"
+        for s in options
+    ) or "No start fits that day."
 
 
 def load(path):
@@ -88,19 +111,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--days", type=parse_days, help="show only selected days, e.g. Mon,Wed")
+    view = parser.add_mutually_exclusive_group()
+    view.add_argument("--days", type=parse_days, help="show only selected days, e.g. Mon,Wed")
+    view.add_argument("--suggest", nargs=3, metavar=("DAY", "HH:MM", "MINUTES"),
+                      help="rank the closest starts for a meeting of this length")
     options(parser)
     args = vars(parser.parse_args())
     path = args.pop("file")
     as_json = args.pop("json")
     days = args.pop("days")
+    wanted = args.pop("suggest")
     try:
-        report = analyze(load(path), **args)
+        rows = load(path)
+        if wanted:
+            report = suggest(rows, *wanted, args["start"], args["end"])
+        else:
+            report = analyze(rows, **args)
     except (OSError, ValueError, csv.Error, OverflowError) as error:
         parser.error(str(error))
     if days is not None:
         report = [slot for slot in report if slot["day"] in days]
-    print(json.dumps(report, indent=2) if as_json else render(report))
+    print(json.dumps(report, indent=2) if as_json
+          else render_suggestions(report) if wanted else render(report))
 
 
 if __name__ == "__main__":

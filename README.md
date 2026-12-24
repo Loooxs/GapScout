@@ -8,11 +8,17 @@ Use Python 3.10 or newer from this folder. No dependencies, accounts or network 
 
 ```sh
 python gapscout.py example.csv --minimum 60
+python gapscout.py example.csv --days Wed,Mon
 python gapscout.py example.csv --json
 python gapscout.py --help
 ```
 
 Monday has one qualifying window from 11:00 to 12:30. Alex and Sam overlap in the morning, so their blocks merge.
+
+Use `--days` with a comma-separated list of day names (Mon through Sun).
+Text and JSON results follow calendar order, with repeated days counted once.
+Unknown names and empty entries are errors. In the example above, Wednesday
+is fully booked, so `--days Wed,Mon` shows only Monday's window.
 
 ## Bring your own data
 

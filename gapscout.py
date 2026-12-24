@@ -1,4 +1,5 @@
 """Find shared study windows across a weekly timetable."""
+import argparse
 import re
 
 DAYS = "Mon Tue Wed Thu Fri Sat Sun".split()
@@ -40,6 +41,16 @@ def analyze(rows, start="09:00", end="18:00", minimum=60):
     return slots
 
 
+def parse_days(value):
+    selected = set()
+    for token in value.split(","):
+        day = token.strip()
+        if day not in DAYS:
+            raise argparse.ArgumentTypeError(f"invalid day {day!r}, choose from {', '.join(DAYS)}")
+        selected.add(day)
+    return selected
+
+
 def options(parser):
     parser.add_argument("--start", default="09:00")
     parser.add_argument("--end", default="18:00")
@@ -71,21 +82,24 @@ def load(path):
 
 
 def main():
-    import argparse
     import csv
     import json
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--days", type=parse_days, help="show only selected days, e.g. Mon,Wed")
     options(parser)
     args = vars(parser.parse_args())
     path = args.pop("file")
     as_json = args.pop("json")
+    days = args.pop("days")
     try:
         report = analyze(load(path), **args)
     except (OSError, ValueError, csv.Error, OverflowError) as error:
         parser.error(str(error))
+    if days is not None:
+        report = [slot for slot in report if slot["day"] in days]
     print(json.dumps(report, indent=2) if as_json else render(report))
 
 

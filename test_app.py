@@ -1,6 +1,8 @@
 import json
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 import unittest
 import gapscout as app
 
@@ -33,3 +35,29 @@ class Tests(unittest.TestCase):
     def test_bad_clock(self):
         with self.assertRaises(ValueError):
             app.minutes("24:01")
+
+
+class DaysTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "schedule.csv"
+        path.write_text("person,day,start,end\nAlex,Mon,09:00,10:00\n", encoding="utf-8")
+        self.command = [sys.executable, "gapscout.py", str(path), "--days"]
+
+    def test_days_in_week_order(self):
+        output = subprocess.check_output(self.command + ["Wed,Mon"], text=True)
+        self.assertEqual([line.split()[0] for line in output.splitlines()], ["Mon", "Wed"])
+
+    def test_repeated_free_day_json(self):
+        output = subprocess.check_output(self.command + ["Wed,Wed", "--json"])
+        self.assertEqual(json.loads(output), [
+            dict(day="Wed", start="09:00", end="18:00", minutes=540)
+        ])
+
+    def test_invalid_days(self):
+        for value in ("Mon,Foo", "Mon,,Wed", ",Mon", "Wed,", ""):
+            with self.subTest(value=value):
+                result = subprocess.run(self.command + [value], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("argument --days:", result.stderr)

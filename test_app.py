@@ -61,3 +61,45 @@ class DaysTests(unittest.TestCase):
                 result = subprocess.run(self.command + [value], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("argument --days:", result.stderr)
+
+
+class HoursTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.hours = Path(directory.name) / "hours.json"
+        self.schedule = Path(directory.name) / "schedule.csv"
+        self.schedule.write_text(
+            "person,day,start,end\nAlex,Sat,09:00,11:00\nAlex,Sun,10:00,11:00\n",
+            encoding="utf-8")
+
+    def run_app(self, hours, *args):
+        self.hours.write_text(hours, encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, "gapscout.py", str(self.schedule), "--hours", str(self.hours), *args],
+            capture_output=True, text=True, encoding="utf-8")
+
+    def test_short_saturday_and_closed_sunday(self):
+        slots = json.loads(self.run_app('{"Sat": ["10:00", "13:00"], "Sun": null}', "--json").stdout)
+        by_day = {s["day"]: (s["start"], s["end"]) for s in slots}
+        self.assertEqual(by_day["Sat"], ("11:00", "13:00"))
+        self.assertNotIn("Sun", by_day)
+        self.assertEqual(by_day["Mon"], ("09:00", "18:00"))
+
+    def test_other_days_use_global_bounds(self):
+        result = self.run_app('{"Sun": null}', "--json", "--start", "08:00", "--end", "12:00")
+        self.assertEqual(json.loads(result.stdout)[0],
+                         dict(day="Mon", start="08:00", end="12:00", minutes=240))
+
+    def test_hours_can_be_longer_than_global_bounds(self):
+        slots = json.loads(self.run_app('{"Mon": ["00:00", "24:00"]}', "--json").stdout)
+        self.assertEqual((slots[0]["start"], slots[0]["end"]), ("00:00", "24:00"))
+
+    def test_invalid_hours(self):
+        for text in ('{"Foo": null}', '{"Sat": ["13:00", "10:00"]}', '{"Sat": ["10:00"]}',
+                     '{"Sat": [10, 13]}', '{"Sat": "10:00"}', '{"Sat": ["9:00", "10:00"]}',
+                     "[]", "{"):
+            with self.subTest(text=text):
+                result = self.run_app(text)
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn("Traceback", result.stderr)

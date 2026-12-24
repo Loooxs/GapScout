@@ -61,3 +61,47 @@ class DaysTests(unittest.TestCase):
                 result = subprocess.run(self.command + [value], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("argument --days:", result.stderr)
+
+
+class SuggestTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "schedule.csv"
+        # Monday is free from 09:00 to 11:00 and from 12:00 to 14:00.
+        self.path.write_text(
+            "person,day,start,end\nAlex,Mon,11:00,12:00\nSam,Mon,14:00,18:00\n"
+            "Alex,Tue,09:00,18:00\n", encoding="utf-8")
+
+    def run_app(self, *args):
+        return subprocess.run([sys.executable, "gapscout.py", str(self.path), *args],
+                              capture_output=True, text=True, encoding="utf-8")
+
+    def starts(self, *args):
+        report = json.loads(self.run_app("--json", "--suggest", *args).stdout)
+        return [(s["start"], s["distance"]) for s in report]
+
+    def test_clamps_and_breaks_ties_early(self):
+        self.assertEqual(self.starts("Mon", "11:00", "60"), [("10:00", 60), ("12:00", 60)])
+
+    def test_nearest_first(self):
+        self.assertEqual(self.starts("Mon", "12:30", "60"), [("12:30", 0), ("10:00", 150)])
+
+    def test_length_replaces_minimum(self):
+        self.assertEqual(self.starts("Mon", "11:00", "120"), [("12:00", 60), ("09:00", 120)])
+        self.assertEqual(self.starts("Mon", "11:00", "121"), [])
+        self.assertEqual(self.starts("Mon", "10:45", "15"), [("10:45", 0), ("12:00", 75)])
+
+    def test_no_fit(self):
+        self.assertEqual(self.starts("Tue", "11:00", "30"), [])
+        self.assertIn("No start fits that day.",
+                      self.run_app("--suggest", "Tue", "11:00", "30").stdout)
+
+    def test_invalid_requests(self):
+        for request in (("Foo", "11:00", "60"), ("Mon", "25:00", "60"),
+                        ("Mon", "11:00", "0"), ("Mon", "11:00", "soon")):
+            with self.subTest(request=request):
+                result = self.run_app("--suggest", *request)
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.run_app("--days", "Mon", "--suggest", "Mon", "11:00", "60").returncode, 2)

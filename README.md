@@ -20,6 +20,17 @@ Text and JSON results follow calendar order, with repeated days counted once.
 Unknown names and empty entries are errors. In the example above, Wednesday
 is fully booked, so `--days Wed,Mon` shows only Monday's window.
 
+Use `--suggest DAY HH:MM MINUTES` when the time you want is taken. It gives the
+closest start in each gap that can hold the meeting, nearest first. If two are
+equally close, the earlier one comes first. The meeting length replaces
+`--minimum`, and `--start` and `--end` still apply. It can't be used with `--days`.
+
+```sh
+python gapscout.py example.csv --suggest Tue 11:00 60
+```
+
+Tuesday is busy from 10:00 to 14:00, so this suggests 09:00 and then 14:00.
+
 ## Bring your own data
 
 Copy the header exactly and replace the example rows. Use UTF-8 CSV.

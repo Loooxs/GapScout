@@ -10,6 +10,7 @@ Use Python 3.10 or newer from this folder. No dependencies, accounts or network 
 python gapscout.py example.csv --minimum 60
 python gapscout.py example.csv --days Wed,Mon
 python gapscout.py example.csv --json
+python gapscout.py example.csv --csv
 python gapscout.py --help
 ```
 
@@ -19,6 +20,11 @@ Use `--days` with a comma-separated list of day names (Mon through Sun).
 Text and JSON results follow calendar order, with repeated days counted once.
 Unknown names and empty entries are errors. In the example above, Wednesday
 is fully booked, so `--days Wed,Mon` shows only Monday's window.
+
+Use `--csv` to print windows for a spreadsheet, or save them to a file with
+`python gapscout.py example.csv --csv > windows.csv`. The columns are always
+`day,start,end,minutes`. If no window qualifies, only the header is printed.
+`--csv` and `--json` cannot be used together.
 
 ## Bring your own data
 

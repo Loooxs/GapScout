@@ -18,20 +18,28 @@ def clock(n):
     return f"{n // 60:02}:{n % 60:02}"
 
 
-def analyze(rows, start="09:00", end="18:00", minimum=60):
+def analyze(rows, start="09:00", end="18:00", minimum=60, hours=None):
     left, right = minutes(start), minutes(end)
     if left >= right or minimum < 1:
         raise ValueError("use a positive duration and increasing day bounds")
+    bounds = {day: (left, right) for day in DAYS}
+    for day, span in (hours or {}).items():
+        bounds[day] = span and (minutes(span[0]), minutes(span[1]))
     busy = {day: [] for day in DAYS}
     for row in rows:
         day = row["day"]
         a, b = minutes(row["start"]), minutes(row["end"])
         if day not in busy or a >= b:
             raise ValueError(f"invalid meeting {row}")
-        if a < right and b > left:
-            busy[day].append((max(left, a), min(right, b)))
+        if bounds[day]:
+            left, right = bounds[day]
+            if a < right and b > left:
+                busy[day].append((max(left, a), min(right, b)))
     slots = []
     for day, intervals in busy.items():
+        if not bounds[day]:
+            continue
+        left, right = bounds[day]
         cursor = left
         for a, b in sorted(intervals) + [(right, right)]:
             if a - cursor >= minimum:
@@ -39,6 +47,27 @@ def analyze(rows, start="09:00", end="18:00", minimum=60):
                                   minutes=a - cursor))
             cursor = max(cursor, b)
     return slots
+
+
+def load_hours(path):
+    """Read a JSON object of day names to [start, end], or null when closed."""
+    import json
+
+    with open(path, encoding="utf-8-sig") as stream:
+        hours = json.load(stream)
+    if not isinstance(hours, dict):
+        raise ValueError("hours file must be an object of day names")
+    for day, span in hours.items():
+        if day not in DAYS:
+            raise ValueError(f"invalid day {day!r} in hours file")
+        if span is None:
+            continue
+        if not (isinstance(span, list) and len(span) == 2
+                and all(isinstance(value, str) for value in span)):
+            raise ValueError(f"hours for {day} must be [start, end] or null")
+        if minutes(span[0]) >= minutes(span[1]):
+            raise ValueError(f"hours for {day} must end after they start")
+    return hours
 
 
 def parse_days(value):
@@ -55,6 +84,8 @@ def options(parser):
     parser.add_argument("--start", default="09:00")
     parser.add_argument("--end", default="18:00")
     parser.add_argument("--minimum", type=int, default=60)
+    parser.add_argument("--hours", metavar="FILE",
+                        help="JSON of day names to [start, end], or null when closed")
 
 
 def render(slots):
@@ -95,6 +126,8 @@ def main():
     as_json = args.pop("json")
     days = args.pop("days")
     try:
+        if args["hours"]:
+            args["hours"] = load_hours(args["hours"])
         report = analyze(load(path), **args)
     except (OSError, ValueError, csv.Error, OverflowError) as error:
         parser.error(str(error))

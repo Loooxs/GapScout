@@ -20,6 +20,22 @@ Text and JSON results follow calendar order, with repeated days counted once.
 Unknown names and empty entries are errors. In the example above, Wednesday
 is fully booked, so `--days Wed,Mon` shows only Monday's window.
 
+Use `--hours FILE` when some days have different opening hours. The file is a
+JSON object of day names. Give each day a start and end, or `null` if it is
+closed. Days you leave out use `--start` and `--end`.
+
+```json
+{"Sat": ["10:00", "13:00"], "Sun": null}
+```
+
+Save that as `hours.json` and run:
+
+```sh
+python gapscout.py example.csv --hours hours.json
+```
+
+Saturday shows 10:00 to 13:00 and Sunday has no windows.
+
 ## Bring your own data
 
 Copy the header exactly and replace the example rows. Use UTF-8 CSV.
